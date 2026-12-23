@@ -3,4 +3,4 @@ Allow: /
 Disallow: /api/
 Disallow: /*/get-started
 
-Sitemap: http://localhost:3100/sitemap.xml
+Sitemap: http://localhost:3000/sitemap.xml

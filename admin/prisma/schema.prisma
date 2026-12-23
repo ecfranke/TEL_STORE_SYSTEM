@@ -3,11 +3,14 @@
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
+  // Unused at runtime: the in-memory PGlite adapter supplies the connection
+  // (see src/lib/demo-db.ts). Present only because Prisma requires it.
+  url      = "postgresql://demo:demo@localhost:5432/demo"
 }
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
 }
 
 /// 超级管理员 / 员工 / 管理公司员工 / 代理公司管理员 / 代理负责人 / 订单处理员

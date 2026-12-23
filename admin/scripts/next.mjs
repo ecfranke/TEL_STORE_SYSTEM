@@ -71,15 +71,10 @@ if (!/^[A-Za-z0-9.:-]+$/.test(host)) {
   process.exit(2)
 }
 
-// How many Node.js processes serve the site (.env WORKERS, default 2). One
-// process uses one CPU core; several share the same PORT (Node's cluster
-// module), so Nginx needs no change. `dev` always runs one.
-const workersRaw = env.WORKERS ?? "2"
-const workers = Number(workersRaw)
-if (!Number.isInteger(workers) || workers < 1 || workers > 32) {
-  console.error(`Invalid WORKERS in .env: "${workersRaw}" (must be 1–32)`)
-  process.exit(2)
-}
+// The demo keeps all its data in this one process's memory (see
+// src/lib/demo-db.ts), so the admin always runs as a single worker — more
+// workers would each hold a separate, inconsistent copy of the data.
+const workers = 1
 
 const where = `http://${host.includes(":") ? `[${host}]` : host}:${port}`
 

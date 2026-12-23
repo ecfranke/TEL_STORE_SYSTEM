@@ -12,5 +12,6 @@ RUN corepack pnpm install --frozen-lockfile
 
 ENV NODE_ENV=production HOST=0.0.0.0
 EXPOSE 3101
-# Tables, then demo data (skipped when already there), then the app
-CMD ["sh", "-c", "corepack pnpm exec prisma migrate deploy && node prisma/seed.cjs && exec node scripts/next.mjs start"]
+# In-memory database: the app creates the schema and loads the sample data
+# itself at startup (see src/lib/demo-db.ts).
+CMD ["node", "scripts/next.mjs", "start"]

@@ -295,6 +295,12 @@
     "transpilePackages": [
       "lucide-react"
     ],
+    "serverExternalPackages": [
+      "@electric-sql/pglite",
+      "pglite-prisma-adapter",
+      "@prisma/client",
+      ".prisma/client"
+    ],
     "turbopack": {
       "root": "/home/claude/telsell/admin"
     }
@@ -319,7 +325,8 @@
     ".next/BUILD_ID",
     ".next/server/next-font-manifest.js",
     ".next/server/next-font-manifest.json",
-    ".next/required-server-files.json"
+    ".next/required-server-files.json",
+    ".next/server/instrumentation.js"
   ],
   "ignore": [
     "node_modules/.pnpm/next@15.5.31_@types+node@20.19.43_react-dom@19.1.10_react@19.1.10__react@19.1.10/node_modules/next/dist/compiled/@ampproject/toolbox-optimizer/**/*"

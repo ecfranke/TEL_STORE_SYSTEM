@@ -53,6 +53,13 @@ const nextConfig = {
   },
   // See https://lucide.dev/guide/packages/lucide-react#nextjs-example
   transpilePackages: ["lucide-react"],
+  // PGlite ships a WASM runtime; keep it (and Prisma) loading from node_modules
+  serverExternalPackages: [
+    "@electric-sql/pglite",
+    "pglite-prisma-adapter",
+    "@prisma/client",
+    ".prisma/client",
+  ],
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }]
   },

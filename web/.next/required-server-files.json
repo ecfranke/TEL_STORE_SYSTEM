@@ -207,9 +207,7 @@
       "middlewareClientMaxBodySize": 10485760,
       "serverActions": {
         "bodySizeLimit": "16kb",
-        "allowedOrigins": [
-          "localhost:3100"
-        ]
+        "allowedOrigins": []
       },
       "optimizePackageImports": [
         "lucide-react",
