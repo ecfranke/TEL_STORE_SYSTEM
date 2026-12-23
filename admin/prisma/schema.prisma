@@ -1,0 +1,593 @@
+// TelSell Demo — PostgreSQL schema
+// Only the admin project talks to this database. The public site never connects to it.
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+/// 超级管理员 / 员工 / 管理公司员工 / 代理公司管理员 / 代理负责人 / 订单处理员
+enum Role {
+  OWNER
+  STAFF
+  ADMIN
+  AGENCY_ADMIN
+  AGENCY_MEMBER
+  PROCESSOR
+}
+
+enum PublishStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum PaymentOption {
+  BYOD // Bring your own device
+  FINANCING // Phone financing / device return
+  PREPAID
+}
+
+/// What the customer must provide when they ask for this plan:
+/// PREPAID  → name, email, phone, address
+/// POSTPAID → also date of birth + two pieces of ID
+enum BillingType {
+  PREPAID
+  POSTPAID
+}
+
+enum InternetTech {
+  FIBRE
+  CABLE
+  DSL
+  FIXED_WIRELESS
+  SATELLITE
+}
+
+enum InquiryType {
+  MOBILE
+  INTERNET
+  GENERAL
+}
+
+/// New (waiting to be dispatched) → Dispatched to a carrier → Processing →
+/// Succeeded / Failed. A processor can return it for corrected details;
+/// the replacement form puts it back to New.
+enum InquiryStatus {
+  NEW
+  DISPATCHED
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  RETURNED
+  CANCELLED
+  SPAM
+}
+
+model User {
+  id               String    @id @default(uuid())
+  name             String
+  email            String    @unique
+  passwordHash     String
+  role             Role      @default(STAFF)
+  active           Boolean   @default(true)
+  /// Bumped on password reset, role change, deactivation or deletion: every
+  /// login made before that stops working at once
+  sessionVersion   Int       @default(0)
+  /// Deleted accounts stay (their name remains on past orders and records)
+  /// but can never sign in again
+  deletedAt        DateTime?
+  failedLoginCount Int       @default(0)
+  lockedUntil      DateTime?
+  lastLoginAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  /// TOTP secret, AES-256-GCM encrypted (key derived from NEXTAUTH_SECRET)
+  totpSecretEnc String?
+  totpEnabledAt DateTime?
+  /// Last accepted TOTP time step, so a code can't be used twice
+  totpLastStep  Int?
+
+  inquiryNotes InquiryNote[]
+  auditLogs    AuditLog[]
+  passkeys     Passkey[]
+  inquiryLinks InquiryLink[]
+
+  /// Agency accounts (AGENCY_ADMIN / AGENCY_MEMBER) belong to one agency
+  agencyId        String?
+  agency          Agency?        @relation(fields: [agencyId], references: [id], onDelete: Restrict)
+  /// Processors: the carrier brands whose orders they handle
+  carriers        Carrier[]      @relation("ProcessorCarriers")
+  placedInquiries Inquiry[]      @relation("PlacedInquiries")
+  processed       Inquiry[]      @relation("ProcessedInquiries")
+  inquiryEvents   InquiryEvent[]
+
+  @@index([agencyId])
+}
+
+/// 代理公司: a sub-agent that collects orders into our system
+model Agency {
+  id                  String    @id @default(uuid())
+  name                String
+  /// Off = nobody at this agency can sign in
+  active              Boolean   @default(true)
+  /// Which carriers it may sell (allCarriers = every carrier)
+  allCarriers         Boolean   @default(true)
+  carriers            Carrier[] @relation("AgencyCarriers")
+  canSendLinks        Boolean   @default(true)
+  /// May see the new number / account number in a processor's result
+  canSeeResultNumbers Boolean   @default(true)
+  /// May send customer emails through our mailbox when it has none of its own
+  canUseOurMailer     Boolean   @default(false)
+  /// Its own outgoing email (same fields as SiteSetting)
+  smtpProvider        String?
+  smtpHost            String?
+  smtpPort            Int?
+  smtpSecure          Boolean   @default(false)
+  smtpUser            String?
+  smtpPassEnc         String?
+  smtpFromName        String?
+  smtpFrom            String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  users     User[]
+  inquiries Inquiry[]
+  links     InquiryLink[]
+}
+
+/// WebAuthn passkey used as a second factor
+model Passkey {
+  id           String    @id @default(uuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// base64url credential ID
+  credentialId String    @unique
+  publicKey    Bytes
+  counter      Int       @default(0)
+  transports   String[]
+  deviceType   String?
+  backedUp     Boolean   @default(false)
+  name         String
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime?
+
+  @@index([userId])
+}
+
+/// Single row (id "security"), editable by the OWNER only. Everything starts OFF.
+model SecuritySetting {
+  id                  String   @id @default("security")
+  /// Master switch for two-factor authentication
+  twoFactorEnabled    Boolean  @default(false)
+  totpEnabled         Boolean  @default(false)
+  passkeyEnabled      Boolean  @default(false)
+  requireOwner        Boolean  @default(false)
+  /// Our staff and dispatchers
+  requireStaff        Boolean  @default(false)
+  /// Agency admins and members
+  requireAgency       Boolean  @default(false)
+  requireProcessor    Boolean  @default(false)
+  /// 10 failed sign-ins from one IP within 15 minutes → that IP waits 15 minutes
+  ipLoginLimitEnabled Boolean  @default(false)
+  updatedAt           DateTime @updatedAt
+}
+
+/// Short-lived proof that step 1 (password) passed; consumed by step 2.
+model LoginTicket {
+  id        String   @id @default(uuid())
+  /// SHA-256 of the random token held by the browser
+  tokenHash String   @unique
+  userId    String
+  /// "verify" = needs a second factor, "enroll" = must set one up, "done" = may sign in
+  stage     String
+  /// WebAuthn challenge for this step, if any
+  challenge String?
+  ipHash    String?
+  attempts  Int      @default(0)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+/// Sign-in attempts per IP (hashed), used by the optional IP rate limit
+model LoginAttempt {
+  id        String   @id @default(uuid())
+  ipHash    String
+  success   Boolean
+  createdAt DateTime @default(now())
+
+  @@index([ipHash, createdAt])
+}
+
+/// A carrier/brand the store is authorized to sell. Admins can add their own.
+model Carrier {
+  id         String   @id @default(uuid())
+  slug       String   @unique
+  name       String
+  nameZh     String?
+  /// Optional parent brand, e.g. "Northwind" for "Pebble"
+  parentName String?
+  /// Hex colour used for the small brand dot on the public site
+  brandColor String   @default("#1d1d1f")
+  /// URL of an authorized logo asset (leave empty to show the name only)
+  logoUrl    String?
+  /// SIM card fees for its mobile plans, CAD (empty = not shown)
+  simFee     Decimal? @db.Decimal(8, 2)
+  esimFee    Decimal? @db.Decimal(8, 2)
+  sortOrder  Int      @default(0)
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  mobilePlans   MobilePlan[]
+  internetPlans InternetPlan[]
+  promotions    Promotion[]
+  agencies      Agency[]       @relation("AgencyCarriers")
+  processors    User[]         @relation("ProcessorCarriers")
+  dispatched    Inquiry[]
+}
+
+model MobilePlan {
+  id             String        @id @default(uuid())
+  carrierId      String
+  carrier        Carrier       @relation(fields: [carrierId], references: [id], onDelete: Restrict)
+  titleEn        String
+  titleZh        String?
+  /// e.g. "100 GB", "Unlimited"
+  dataEn         String
+  dataZh         String?
+  network        String        @default("5G")
+  paymentOption  PaymentOption @default(BYOD)
+  billing        BillingType   @default(POSTPAID)
+  /// Regular monthly price in CAD
+  price          Decimal       @db.Decimal(8, 2)
+  /// Promotional monthly price, if any
+  promoPrice     Decimal?      @db.Decimal(8, 2)
+  /// SIM card fees for this plan; empty = the carrier's (0 = no fee)
+  simFee         Decimal?      @db.Decimal(8, 2)
+  esimFee        Decimal?      @db.Decimal(8, 2)
+  promoMonths    Int?
+  contractMonths Int?
+  featuresEn     String[]
+  featuresZh     String[]
+  badgeEn        String?
+  badgeZh        String?
+  /// Fine print shown under the price (taxes, AutoPay, etc.)
+  finePrintEn    String?
+  finePrintZh    String?
+  featured       Boolean       @default(false)
+  status         PublishStatus @default(DRAFT)
+  sortOrder      Int           @default(0)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  /// Deals that point customers at this plan
+  promotions Promotion[] @relation("PromotionMobilePlans")
+
+  @@index([status, featured])
+  @@index([carrierId])
+}
+
+model InternetPlan {
+  id             String        @id @default(uuid())
+  carrierId      String
+  carrier        Carrier       @relation(fields: [carrierId], references: [id], onDelete: Restrict)
+  titleEn        String
+  titleZh        String?
+  technology     InternetTech  @default(FIBRE)
+  billing        BillingType   @default(POSTPAID)
+  downloadMbps   Int
+  uploadMbps     Int
+  /// e.g. "Unlimited"
+  dataCapEn      String        @default("Unlimited")
+  dataCapZh      String?
+  price          Decimal       @db.Decimal(8, 2)
+  promoPrice     Decimal?      @db.Decimal(8, 2)
+  promoMonths    Int?
+  contractMonths Int?
+  featuresEn     String[]
+  featuresZh     String[]
+  badgeEn        String?
+  badgeZh        String?
+  finePrintEn    String?
+  finePrintZh    String?
+  featured       Boolean       @default(false)
+  status         PublishStatus @default(DRAFT)
+  sortOrder      Int           @default(0)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  /// Deals that point customers at this plan
+  promotions Promotion[] @relation("PromotionInternetPlans")
+
+  @@index([status, featured])
+  @@index([carrierId])
+}
+
+/// A deal/promotion banner shown on the Deals page and home page.
+model Promotion {
+  id              String        @id @default(uuid())
+  carrierId       String?
+  carrier         Carrier?      @relation(fields: [carrierId], references: [id], onDelete: SetNull)
+  titleEn         String
+  titleZh         String?
+  subtitleEn      String?
+  subtitleZh      String?
+  /// Big text in the lower half of the tile, e.g. "$20 off" / "省 $20"
+  highlightEn     String?
+  highlightZh     String?
+  /// Small line under the big text, e.g. "every month for 24 months"
+  highlightNoteEn String?
+  highlightNoteZh String?
+  bodyEn          String?
+  bodyZh          String?
+  /// "mobile" | "internet" | "bundle" — drives which inquiry form the CTA opens
+  category        String        @default("mobile")
+  ctaLabelEn      String?
+  ctaLabelZh      String?
+  /// "light" | "dark" | "accent" tile theme on the public site
+  theme           String        @default("light")
+  startsAt        DateTime?
+  endsAt          DateTime?
+  featured        Boolean       @default(false)
+  status          PublishStatus @default(DRAFT)
+  sortOrder       Int           @default(0)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  /// When set, the deal's button is "Get started" with one of these plans;
+  /// when empty (or none are published) it's a standalone "ask about this deal"
+  mobilePlans   MobilePlan[]   @relation("PromotionMobilePlans")
+  internetPlans InternetPlan[] @relation("PromotionInternetPlans")
+
+  @@index([status, featured])
+}
+
+model Store {
+  id         String   @id @default(uuid())
+  nameEn     String
+  nameZh     String?
+  address    String
+  city       String
+  province   String   @default("ON")
+  postalCode String?
+  phone      String?
+  hoursEn    String?
+  hoursZh    String?
+  mapUrl     String?
+  active     Boolean  @default(true)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model Inquiry {
+  id                String        @id @default(uuid())
+  /// Short human-friendly reference shown to the customer, e.g. "TS-7K3Q2M"
+  reference         String        @unique
+  type              InquiryType
+  /// Snapshot of what the customer picked, so later plan edits don't change history
+  planId            String?
+  planTitle         String?
+  carrierName       String?
+  /// Monthly price at the time of the order (promo price when there is one)
+  planPrice         Decimal?      @db.Decimal(8, 2)
+  name              String
+  /// Given name and family name, as on the customer's ID. `name` above is
+  /// the two combined for display (李明 / Mary Lee).
+  firstName         String        @default("")
+  lastName          String        @default("")
+  /// "PERSONAL" | "BUSINESS"
+  customerType      String        @default("PERSONAL")
+  companyName       String?
+  phone             String
+  email             String?
+  postalCode        String?
+  /// Prepaid / postpaid at the time of the inquiry (null = general inquiry)
+  planBilling       BillingType?
+  addressLine       String?
+  addressUnit       String?
+  city              String?
+  province          String?
+  birthDate         DateTime?     @db.Date
+  /// "DOMESTIC" (Canadian ID + credit card) or "FOREIGN" (passport + visa)
+  idOption          String?
+  /// Masked summary that is safe to show: types, last 4 digits. Never full numbers.
+  idMasked          Json?
+  /// ID and card numbers + expiry dates, AES-256-GCM with DATA_ENCRYPTION_KEY.
+  /// Deleted 30 days after the inquiry is closed (Won / Lost / Spam).
+  idDataEnc         String?
+  idPurgedAt        DateTime?
+  /// Mobile plans: "NEW" (new number) or "PORT" (bring your number)
+  /// SIM card fee for the SIM type chosen, at the time of the order
+  simFee            Decimal?      @db.Decimal(8, 2)
+  lineOption        String?
+  /// New number: "PHYSICAL" or "ESIM"
+  simType           String?
+  iccid             String?
+  eid               String?
+  imei              String?
+  /// Port-in: the number to move and where it is now
+  portNumber        String?
+  currentCarrier    String?
+  /// Current carrier account number, encrypted like idDataEnc (same 30-day rule)
+  portAccountEnc    String?
+  portAccountLast4  String?
+  /// When the status became Won / Lost / Spam (starts the 30-day clock)
+  closedAt          DateTime?
+  preferredContact  String        @default("phone")
+  preferredLanguage String        @default("en")
+  bestTime          String?
+  message           String?
+  status            InquiryStatus @default(NEW)
+  assignedToId      String?
+  /// SHA-256 of client IP + salt (never the raw IP)
+  ipHash            String?
+  userAgent         String?
+  consent           Boolean       @default(false)
+  /// "WEB" (the public site) or "LINK" (a link a staff member sent)
+  source            String        @default("WEB")
+  /// Link inquiries: what the customer confirmed (plan, price, staff note)
+  orderInfo         Json?
+  /// Link inquiries: the full terms text the customer agreed to, and when
+  termsText         String?
+  termsAcceptedAt   DateTime?
+  /// The agency that brought the order (null = our own / the public site)
+  agencyId          String?
+  agency            Agency?       @relation(fields: [agencyId], references: [id], onDelete: SetNull)
+  /// Who created the link or entered the order
+  placedById        String?
+  placedBy          User?         @relation("PlacedInquiries", fields: [placedById], references: [id], onDelete: SetNull)
+  /// The carrier brand it was dispatched to
+  dispatchCarrierId String?
+  dispatchCarrier   Carrier?      @relation(fields: [dispatchCarrierId], references: [id], onDelete: SetNull)
+  dispatchedAt      DateTime?
+  /// The processor who took it
+  processorId       String?
+  processor         User?         @relation("ProcessedInquiries", fields: [processorId], references: [id], onDelete: SetNull)
+  /// Processor's result (回单)
+  resultPhone       String?
+  resultAccount     String?
+  resultNote        String?
+  resultAt          DateTime?
+  /// Why the processor returned it
+  returnReason      String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  notes  InquiryNote[]
+  links  InquiryLink[]
+  events InquiryEvent[]
+
+  @@index([agencyId, createdAt])
+  @@index([dispatchCarrierId, status])
+  @@index([status, createdAt])
+  @@index([ipHash, createdAt])
+  @@index([closedAt])
+}
+
+/// A one-time link a staff member sends so a customer can fill in their
+/// details for a plan the staff member picked. Valid for 2 hours.
+model InquiryLink {
+  id          String      @id @default(uuid())
+  /// SHA-256 of the token in the URL (what we look up by)
+  tokenHash   String      @unique
+  /// The token itself, AES-256-GCM encrypted, so staff can copy it again
+  tokenEnc    String
+  type        InquiryType
+  planId      String
+  /// Language the customer sees: "zh" | "en"
+  locale      String      @default("zh")
+  /// Optional pre-filled customer details
+  name        String?
+  firstName   String?
+  lastName    String?
+  phone       String?
+  email       String?
+  /// Extra order info from staff (one-time fees, accessories, start date …)
+  note        String?
+  createdById String?
+  createdBy   User?       @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime    @default(now())
+  expiresAt   DateTime
+  /// First time the customer opened it
+  openedAt    DateTime?
+  usedAt      DateTime?
+  revokedAt   DateTime?
+  emailedTo   String?
+  emailedAt   DateTime?
+  /// The order it produced (or replaced, see replacesId)
+  inquiryId   String?
+  inquiry     Inquiry?    @relation(fields: [inquiryId], references: [id], onDelete: SetNull)
+  /// Agency link: the order belongs to this agency
+  agencyId    String?
+  agency      Agency?     @relation(fields: [agencyId], references: [id], onDelete: SetNull)
+  /// Staff / agency filling in the form themselves (录入订单 · 代填)
+  selfEntry   Boolean     @default(false)
+  /// Replacement for a returned order: submitting replaces that order's details
+  replacesId  String?
+
+  @@index([createdAt])
+  @@index([agencyId, createdAt])
+  @@index([inquiryId])
+}
+
+/// What happened to an order, shown as a timeline to everyone who can see it
+model InquiryEvent {
+  id        String   @id @default(uuid())
+  inquiryId String
+  inquiry   Inquiry  @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+  /// PLACED | DISPATCHED | RECALLED | PROCESSING | SUCCEEDED | FAILED |
+  /// RETURNED | REPLACED | CANCELLED | SPAM | REOPENED
+  type      String
+  actorId   String?
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  /// Short text that goes with it (carrier name, return reason …)
+  detail    String?
+  createdAt DateTime @default(now())
+
+  @@index([inquiryId, createdAt])
+}
+
+model InquiryNote {
+  id        String   @id @default(uuid())
+  inquiryId String
+  inquiry   Inquiry  @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+  authorId  String?
+  author    User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  body      String
+  createdAt DateTime @default(now())
+}
+
+/// Single-row table for site-wide settings (id is always "site").
+model SiteSetting {
+  id           String   @id @default("site")
+  storeNameEn  String   @default("TelSell Demo")
+  storeNameZh  String   @default("TelSell Demo")
+  taglineEn    String   @default("Authorized dealer for Canada's major carriers.")
+  taglineZh    String   @default("加拿大主要运营商授权经销商")
+  phone        String?
+  email        String?
+  /// Shown in the footer: "Authorized dealer for …"
+  disclaimerEn String?
+  disclaimerZh String?
+  /// Terms a customer must accept on a staff link (empty = built-in default)
+  linkTermsEn  String?
+  linkTermsZh  String?
+  /// Home page marketing copy edited in 「官网文案」: { zh: {...}, en: {...} },
+  /// only the texts that differ from the website's defaults
+  homeCopy     Json?
+  /// Outgoing email: "GMAIL" | "M365" | "CUSTOM" (null = email off)
+  smtpProvider String?
+  smtpHost     String?
+  smtpPort     Int?
+  /// true = TLS from the start (465); false = STARTTLS (587)
+  smtpSecure   Boolean  @default(false)
+  smtpUser     String?
+  /// App password, AES-256-GCM with DATA_ENCRYPTION_KEY
+  smtpPassEnc  String?
+  smtpFromName String?
+  /// Sender address; empty = the SMTP user name
+  smtpFrom     String?
+  updatedAt    DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  entity    String
+  entityId  String?
+  detail    Json?
+  createdAt DateTime @default(now())
+
+  @@index([entity, createdAt])
+}

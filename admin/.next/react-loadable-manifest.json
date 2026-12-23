@@ -1,0 +1,10 @@
+{
+  "app/[lang]/(dashboard-layout)/_components/inquiries-chart-lazy.tsx -> ./inquiries-chart": {
+    "id": 16519,
+    "files": [
+      "static/chunks/969-bb517c232b483cb8.js",
+      "static/chunks/8502.aa10d1e6c9c27ec9.js",
+      "static/chunks/6519.0551c21bf811ca76.js"
+    ]
+  }
+}

@@ -1,0 +1,71 @@
+# TelSell Demo with Docker — database, admin and website.
+# Start with ./scripts/docker-up.sh (it creates .env with fresh secrets first).
+name: telsell-demo
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: telsell
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?create .env from .env.example first}
+      POSTGRES_DB: telsell_demo
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U telsell -d telsell_demo"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  admin:
+    build:
+      context: .
+      dockerfile: docker/admin.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PORT: 3101
+      WORKERS: 1
+      BASE_URL: ${ADMIN_URL}
+      NEXTAUTH_URL: ${ADMIN_URL}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+      DATABASE_URL: postgresql://telsell:${POSTGRES_PASSWORD}@db:5432/telsell_demo?schema=public
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      ADMIN_TRUST_PROXY: "false"
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY}
+      IP_HASH_SALT: ${IP_HASH_SALT}
+      PUBLIC_SITE_URL: http://web:3100
+      CUSTOMER_SITE_URL: ${WEB_URL}
+      HOME_PATHNAME: /
+      DEMO_PASSWORD: ${DEMO_PASSWORD}
+    ports:
+      - "${BIND_ADDRESS}:${ADMIN_PORT}:3101"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3101/').then(()=>process.exit(0),()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      admin:
+        condition: service_healthy
+    environment:
+      PORT: 3100
+      WORKERS: 1
+      SITE_URL: ${WEB_URL}
+      ADMIN_API_URL: http://admin:3101
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      TRUST_PROXY: "false"
+    ports:
+      - "${BIND_ADDRESS}:${WEB_PORT}:3100"
+
+volumes:
+  db-data:

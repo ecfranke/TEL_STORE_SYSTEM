@@ -1,0 +1,17 @@
+{
+  "/_not-found/page": "app/_not-found/page.js",
+  "/icon.svg/route": "app/icon.svg/route.js",
+  "/api/revalidate/route": "app/api/revalidate/route.js",
+  "/robots.txt/route": "app/robots.txt/route.js",
+  "/sitemap.xml/route": "app/sitemap.xml/route.js",
+  "/[lang]/[...rest]/page": "app/[lang]/[...rest]/page.js",
+  "/[lang]/deals/page": "app/[lang]/deals/page.js",
+  "/[lang]/page": "app/[lang]/page.js",
+  "/[lang]/stores/page": "app/[lang]/stores/page.js",
+  "/[lang]/deals/[id]/page": "app/[lang]/deals/[id]/page.js",
+  "/[lang]/get-started/page": "app/[lang]/get-started/page.js",
+  "/[lang]/contact/page": "app/[lang]/contact/page.js",
+  "/[lang]/f/[token]/page": "app/[lang]/f/[token]/page.js",
+  "/[lang]/mobile/page": "app/[lang]/mobile/page.js",
+  "/[lang]/internet/page": "app/[lang]/internet/page.js"
+}

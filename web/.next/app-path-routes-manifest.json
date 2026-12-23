@@ -1,0 +1,17 @@
+{
+  "/_not-found/page": "/_not-found",
+  "/icon.svg/route": "/icon.svg",
+  "/api/revalidate/route": "/api/revalidate",
+  "/robots.txt/route": "/robots.txt",
+  "/sitemap.xml/route": "/sitemap.xml",
+  "/[lang]/[...rest]/page": "/[lang]/[...rest]",
+  "/[lang]/deals/page": "/[lang]/deals",
+  "/[lang]/page": "/[lang]",
+  "/[lang]/stores/page": "/[lang]/stores",
+  "/[lang]/deals/[id]/page": "/[lang]/deals/[id]",
+  "/[lang]/get-started/page": "/[lang]/get-started",
+  "/[lang]/contact/page": "/[lang]/contact",
+  "/[lang]/f/[token]/page": "/[lang]/f/[token]",
+  "/[lang]/mobile/page": "/[lang]/mobile",
+  "/[lang]/internet/page": "/[lang]/internet"
+}

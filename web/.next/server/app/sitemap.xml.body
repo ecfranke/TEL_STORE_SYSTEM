@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+<url>
+<loc>http://localhost:3100/en</loc>
+<xhtml:link rel="alternate" hreflang="en" href="http://localhost:3100/en" />
+<xhtml:link rel="alternate" hreflang="zh-CN" href="http://localhost:3100/zh" />
+<changefreq>weekly</changefreq>
+</url>
+<url>
+<loc>http://localhost:3100/zh</loc>
+<xhtml:link rel="alternate" hreflang="en" href="http://localhost:3100/en" />
+<xhtml:link rel="alternate" hreflang="zh-CN" href="http://localhost:3100/zh" />
+<changefreq>weekly</changefreq>
+</url>
+<url>
+<loc>http://localhost:3100/en/mobile</loc>
+<xhtml:link rel="alternate" hreflang="en" href="http://localhost:3100/en/mobile" />
+<xhtml:link rel="alternate" hreflang="zh-CN" href="http://localhost:3100/zh/mobile" />
+<changefreq>weekly</changefreq>
+</url>
+<url>
+<loc>http://localhost:3100/zh/mobile</loc>
+<xhtml:link rel="alternate" hreflang="en" href="http://localhost:3100/en/mobile" />
+<xhtml:link rel="alternate" hreflang="zh-CN" href="http://localhost:3100/zh/mobile" />
+<changefreq>weekly</changefreq>
+</url>
+<url>
+<loc>http://localhost:3100/en/internet</loc>
+<xhtml:link rel="alternate" hreflang="en" href="http://localhost:3100/en/internet" />
+<xhtml:link rel="alternate" hreflang="zh-CN" href="http://localhost:3100/zh/internet" />
+<changefreq>weekly</changefreq>
+</url>
+<url>
+<loc>http://localhost:3100/zh/internet</loc>
+<xhtml:link rel="alternate" hreflang="en" href="http://localhost:3100/en/internet" />
+<xhtml:link rel="alternate" hreflang="zh-CN" href="http://localhost:3100/zh/internet" />
+<changefreq>weekly</changefreq>
+</url>
+<url>
+<loc>http://localhost:3100/en/deals</loc>
+<xhtml:link rel="alternate" hreflang="en" href="http://localhost:3100/en/deals" />
+<xhtml:link rel="alternate" hreflang="zh-CN" href="http://localhost:3100/zh/deals" />
+<changefreq>weekly</changefreq>
+</url>
+<url>
+<loc>http://localhost:3100/zh/deals</loc>
+<xhtml:link rel="alternate" hreflang="en" href="http://localhost:3100/en/deals" />
+<xhtml:link rel="alternate" hreflang="zh-CN" href="http://localhost:3100/zh/deals" />
+<changefreq>weekly</changefreq>
+</url>
+<url>
+<loc>http://localhost:3100/en/stores</loc>
+<xhtml:link rel="alternate" hreflang="en" href="http://localhost:3100/en/stores" />
+<xhtml:link rel="alternate" hreflang="zh-CN" href="http://localhost:3100/zh/stores" />
+<changefreq>weekly</changefreq>
+</url>
+<url>
+<loc>http://localhost:3100/zh/stores</loc>
+<xhtml:link rel="alternate" hreflang="en" href="http://localhost:3100/en/stores" />
+<xhtml:link rel="alternate" hreflang="zh-CN" href="http://localhost:3100/zh/stores" />
+<changefreq>weekly</changefreq>
+</url>
+<url>
+<loc>http://localhost:3100/en/contact</loc>
+<xhtml:link rel="alternate" hreflang="en" href="http://localhost:3100/en/contact" />
+<xhtml:link rel="alternate" hreflang="zh-CN" href="http://localhost:3100/zh/contact" />
+<changefreq>weekly</changefreq>
+</url>
+<url>
+<loc>http://localhost:3100/zh/contact</loc>
+<xhtml:link rel="alternate" hreflang="en" href="http://localhost:3100/en/contact" />
+<xhtml:link rel="alternate" hreflang="zh-CN" href="http://localhost:3100/zh/contact" />
+<changefreq>weekly</changefreq>
+</url>
+</urlset>
